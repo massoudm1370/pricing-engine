@@ -1,0 +1,611 @@
+<!doctype html>
+<html lang="fa" dir="rtl" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پنل محاسبه هزینه ارسال</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            box-sizing: border-box;
+            background-color: #d6e0f5;
+        }
+
+        /* رنگ‌های قابل تنظیم برای تیترها */
+        :root {
+            --calculator-title-color: #ffd14f; /* تیتر کادر اطلاعات مرسوله (پیش‌فرض زرد) */
+            --result-title-color: #ffd14f;     /* تیتر کادر هزینه حمل (پیش‌فرض زرد) */
+        }
+
+        /* دکمه محاسبه */
+        #calculate-button {
+            background-color: #ffd14f;
+            color: #000;
+            border: none;
+        }
+
+        #calculate-button:hover {
+            background-color: #ffcf33;
+        }
+        
+        /* پس‌زمینه و رنگ متن برای باکس‌های اطلاعات و نتیجه */
+       
+        #calculator-card,
+        #result-card {
+            background-color: #193785;
+            color: #000000;
+        }
+
+        /* تیترها و متون داخل کارت‌ها — تیترها قابل تنظیم جداگانه هستند */
+        #calculator-card h2 { color: var(--calculator-title-color); }
+        #result-card h2 { color: var(--result-title-color); }
+        /* متن‌ها و برچسب‌ها داخل کارت اطلاعات همچنان سفید باقی بمانند */
+               #calculator-card p,
+        #result-card p { color: #ffffff; }
+
+        /* ورودی‌ها و انتخابگرها در فرم پس‌زمینه سفید و متن سیاه داشته باشند برای خوانایی */
+        #calculator-card input,
+        #calculator-card select {
+            background-color: #ffffff;
+            color: #000000;
+            font-size: 0.95rem; /* کمی کوچک‌تر تا داخل کادر جا شوند */
+            min-height: 56px; /* ارتفاع یکنواخت برای مطابقت با فیلد شهر */
+            box-sizing: border-box;
+            line-height: 1.2;
+        }
+
+        /* در دسکتاپ اجازه ندهیم متن گزینه‌ها به خطوط زیر بشکند؛ عرض کارت‌ها افزایش یافته است تا اطلاعات کامل‌تر نمایش یابد */
+        @media (min-width: 1000px) {
+            #calculator-card select,
+            #calculator-card select option {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
+        /* در موبایل، اجازه wrap برای گزینه‌ها داده می‌شود تا متن طولانی قطع نشود */
+        @media (max-width: 640px) {
+            #calculator-card select,
+            #calculator-card select option {
+                white-space: normal;
+                word-break: break-word;
+            }
+        }
+
+        /* هایلایت قیمت تا بهتر دیده شود */
+        #price-result {
+            color: #ffd14f;
+        }
+
+        /* اندازه لوگو متناسب با اندازه کارت‌ها (واکنش‌گرا) */
+        #site-logo {
+            width: clamp(300px, 9vw, 120px); /* حداقل 64px، حداکثر 120px، به‌صورت واکنش‌پذیر */
+            height: auto;
+            display: block;
+            margin: 0 auto 0.5rem;
+            object-fit: contain;
+            max-height: 140px;
+        }
+        
+        /* بارگذاری فونت YekanBakhFaNum از پوشهٔ فعلی (قرار دهید: YekanBakhFaNum-Regular.ttf) */
+        @font-face {
+            font-family: 'YekanBakhFaNum';
+            src: local('YekanBakhFaNum'), url('YekanBakhFaNum-Regular.ttf') format('truetype');
+            font-weight: normal;
+            font-style: normal;
+            font-display: swap;
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap');
+
+        /* فونت اصلی سایت را به YekanBakhFaNum تغییر می‌دهیم و Vazirmatn به عنوان fallback */
+        * {
+            font-family: 'YekanBakhFaNum', 'Vazirmatn', sans-serif;
+        }
+        
+        .form-container {
+            transition: all 0.3s ease;
+        }
+
+        /* چینش افقی فرم: فیلدها کنار هم قرار می‌گیرند */
+        .form-grid {
+            display: flex;
+            gap: 1rem;
+            align-items: flex-end;
+            flex-wrap: wrap; /* در صفحه‌های کوچک، ردیف‌ها می‌شکنند */
+        }
+
+        .form-item {
+            flex: 1 1 300px; /* هر آیتم حداقل 300px تا دراپ‌داون‌ها فضای کافی داشته باشند */
+            min-width: 240px;
+        }
+
+        /* اندازه مخصوص فیلد وزن و تعداد */
+        .weight-item { flex: 0 0 110px; min-width: 90px; }
+        .weight-item { flex: 0 0 120px; min-width: 100px; }
+        .quantity-item { flex: 0 0 120px; min-width: 100px; }
+        .weight-item input, .quantity-item input { font-size: 0.95rem; padding-left: 0.6rem; padding-right: 0.6rem; }
+
+        /* تنظیم اندازه مخصوص نوع جمع‌آوری تا کامل نمایش داده شود */
+        .delivery-item { flex: 0 0 260px; min-width: 180px; }
+        .delivery-item { flex: 0 0 420px; min-width: 300px; }
+
+        .form-actions { flex: 0 0 160px; display:flex; align-items:flex-end; }
+
+        /* در موبایل، فرم به صورت ستونی شود تا خوانایی حفظ شود */
+        @media (max-width: 640px) {
+            .form-grid { flex-direction: column; align-items: stretch; }
+            .form-actions { flex: none; }
+            .weight-item, .delivery-item, .quantity-item { flex: none; min-width: 0; width: 100%; }
+        }
+        
+        .result-box {
+            animation: slideDown 0.3s ease;
+        }
+
+        /* نمایش افقی در باکس نتیجه */
+        .result-row { display:flex; gap:1.5rem; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+        .price-col { flex: 0 0 auto; min-width: 220px; }
+        .info-col { flex: 1 1 320px; }
+
+        @media (max-width: 640px) {
+            .result-row { flex-direction: column; align-items: center; text-align: center; }
+            .info-col { text-align: center; }
+        }
+        
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        /* افزایش فاصله حاشیه از دو طرف صفحه (واکنش‌گرا): استفاده از clamp تا در صفحه‌های کوچک فضای زیادی اشغال نشود */
+        main {
+            padding-left: clamp(5rem, 6vw, 6rem) !important;
+            padding-right: clamp(5rem, 6vw, 6rem) !important;
+        }
+    </style>
+    <style>@view-transition { navigation: auto; }</style>
+    </head>
+<body class="h-full">
+<div id="app-container" class="w-full h-full overflow-auto">
+    <main class="min-h-full flex items-center justify-center px-24 py-12">
+        <div class="w-full max-w-8xl">
+            <div class="text-center mb-8">
+                <div class="text-6xl mb-4">
+                    <!-- use logo.png (fallback to emoji if image missing) -->
+                    <img id="site-logo" src="logo.png" alt="لوگو" class="mx-auto object-contain" onerror="this.outerHTML='🚚'" />
+                </div>
+                <h1 id="dashboard-title" class="text-4xl font-bold mb-2">پنل محاسبه هزینه ارسال</h1>
+                <p id="subtitle" class="text-xl opacity-75">در صورت هرگونه ابهام یا سوال در خصوص هزینه ارسال، می‌توانید با واحد خدمات مشتریان ارتباط برقرار کنید.</p>
+            </div>
+            <div class="grid grid-cols-1 gap-8">
+                <!-- Form Section -->
+                <div id="calculator-card" class="rounded-2xl shadow-2xl p-8">
+                    <h2 class="text-2xl font-bold mb-6">اطلاعات مرسوله</h2>
+                    <form id="price-form" class="space-y-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <button id="add-shipment" type="button" class="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-semibold">+ افزودن مرسوله</button>
+                            <div class="text-sm text-gray-200">تعداد مرسوله‌ها: <span id="shipment-count">1</span></div>
+                        </div>
+
+                        <!-- Template for shipment rows -->
+                        <template id="shipment-template">
+                            <div class="shipment-form p-4 rounded-lg bg-white grid grid-cols-12 gap-3 items-end">
+                                <div class="col-span-12">
+                                    <h4 class="shipment-title text-lg font-semibold">مرسوله 1</h4>
+                                </div>
+                                <div class="col-span-12 md:col-span-5">
+                                    <label class="block text-sm font-medium mb-1">شهر مبدا</label>
+                                    <select class="origin-select w-full px-3 py-2 rounded-lg border-2 focus:outline-none" required>
+                                        <option value="">انتخاب کنید...</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-12 md:col-span-5">
+                                    <label class="block text-sm font-medium mb-1">شهر مقصد</label>
+                                    <select class="destination-select w-full px-3 py-2 rounded-lg border-2 focus:outline-none" required>
+                                        <option value="">انتخاب کنید...</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-6 sm:col-span-3 md:col-span-1">
+                                    <label class="block text-sm font-medium mb-1">وزن (KG)</label>
+                                    <input type="number" class="weight-input w-full px-2 py-2 rounded-lg border-2" min="1" step="1" value="1" required />
+                                </div>
+                                <div class="col-span-6 sm:col-span-3 md:col-span-1">
+                                    <label class="block text-sm font-medium mb-1">تعداد</label>
+                                    <input type="number" class="quantity-input w-full px-2 py-2 rounded-lg border-2" min="1" step="1" value="1" required />
+                                </div>
+                                <div class="col-span-12 md:col-span-3">
+                                    <label class="block text-sm font-medium mb-1">نوع جمع آوری</label>
+                                    <select class="delivery-select w-full px-3 py-2 rounded-lg border-2" required>
+                                        <option value="">انتخاب کنید...</option>
+                                        <option value="door">دریافت در پلاک مبداء</option>
+                                        <option value="office">در محل نمایندگی شرکت دیجی اکسپرس</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-12 md:col-span-1 text-left">
+                                    <button type="button" class="remove-shipment inline-flex items-center justify-center rounded-full w-9 h-9 bg-red-100 text-red-700 hover:bg-red-200" title="حذف مرسوله">✕</button>
+                                </div>
+                                <div class="col-span-12">
+                                    <p class="row-total text-sm font-semibold text-right mt-2"></p>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Container for shipment rows -->
+                        <div id="shipments-container" class="space-y-4">
+                            <!-- Initial shipment (matches template structure) -->
+                            <div class="shipment-form p-4 rounded-lg bg-white grid grid-cols-12 gap-3 items-end">
+                                <div class="col-span-12">
+                                    <h4 class="shipment-title text-lg font-semibold">مرسوله 1</h4>
+                                </div>
+                                <div class="col-span-12 md:col-span-5">
+                                    <label class="block text-sm font-medium mb-1">شهر مبدا</label>
+                                    <select class="origin-select w-full px-3 py-2 rounded-lg border-2 focus:outline-none" required>
+                                        <option value="">انتخاب کنید...</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-12 md:col-span-5">
+                                    <label class="block text-sm font-medium mb-1">شهر مقصد</label>
+                                    <select class="destination-select w-full px-3 py-2 rounded-lg border-2 focus:outline-none" required>
+                                        <option value="">انتخاب کنید...</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-6 sm:col-span-3 md:col-span-1">
+                                    <label class="block text-sm font-medium mb-1">وزن (KG)</label>
+                                    <input type="number" class="weight-input w-full px-2 py-2 rounded-lg border-2" min="1" step="1" value="1" required />
+                                </div>
+                                <div class="col-span-6 sm:col-span-3 md:col-span-1">
+                                    <label class="block text-sm font-medium mb-1">تعداد</label>
+                                    <input type="number" class="quantity-input w-full px-2 py-2 rounded-lg border-2" min="1" step="1" value="1" required />
+                                </div>
+                                <div class="col-span-12 md:col-span-3">
+                                    <label class="block text-sm font-medium mb-1">نوع جمع آوری</label>
+                                    <select class="delivery-select w-full px-3 py-2 rounded-lg border-2" required>
+                                        <option value="">انتخاب کنید...</option>
+                                        <option value="door">دریافت در پلاک مبداء</option>
+                                        <option value="office">در محل نمایندگی شرکت دیجی اکسپرس</option>
+                                    </select>
+                                </div>
+                                <div class="col-span-12 md:col-span-1 text-left">
+                                    <button type="button" class="remove-shipment inline-flex items-center justify-center rounded-full w-9 h-9 bg-red-100 text-red-700 hover:bg-red-200" title="حذف مرسوله" disabled>✕</button>
+                                </div>
+                                <div class="col-span-12">
+                                    <p class="row-total text-sm font-semibold text-right mt-2"></p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="form-grid">
+                            <div class="form-item form-actions">
+                                <button id="calculate-button" type="submit" class="w-full py-4 text-xl rounded-lg font-bold transition-all shadow-lg hover:shadow-xl transform hover:scale-105">
+                                    محاسبه هزینه
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Result Section -->
+                <div id="result-card" class="rounded-2xl shadow-2xl p-8 flex flex-col">
+                    <h2 class="text-2xl font-bold mb-6">هزینه حمل </h2>
+                    <div id="result" class="flex-1 flex items-center justify-center">
+                        <div id="result-placeholder" class="text-center opacity-50">
+                            <div class="text-6xl mb-4">
+                                📊
+                            </div>
+                            <p class="text-lg">برای مشاهده قیمت، فرم را تکمیل کنید</p>
+                        </div>
+                        <div id="result-content" class="hidden result-box p-6 rounded-xl text-center w-full">
+                            <div class="result-row">
+                                <div class="price-col text-center">
+                                    <p class="text-lg font-semibold mb-3"> جمع کل هزینه حمل :</p>
+                                    <p id="price-result" class="text-5xl font-bold mb-4"></p>
+                                </div>
+                                <div class="info-col text-right">
+                                    <div id="details" class="text-sm opacity-90 space-y-1">
+                                        <p id="route-info"></p>
+                                        <p id="weight-info"></p>
+                                        <p id="weight-charge-info"></p>
+                                        <p id="quantity-info"></p>
+                                        <p id="per-package-info"></p>
+                                        <p id="delivery-info"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+    // متغیرهای ذخیره داده‌های قیمت
+    let pickupPrices = {};
+    let agentPrices = {};
+    // نگهداری همه اشیاء قیمت برای پیدا کردن مبدا‌های مختلف
+    let pickupPricesArray = [];
+    let agentPricesArray = [];
+    let cityMap = {};
+
+    // نگهداری لیست شهرها (slug order)
+    let citiesList = [];
+
+    // helper slugify (قابل استفاده در دیگر بخش‌ها)
+    function slugifyPersian(name) {
+        return name
+            .trim()
+            .replace(/\s+/g, '-')
+            .replace(/[^\u0600-\u06FF0-9a-zA-Z\-]/g, '')
+            .toLowerCase();
+    }
+
+    // بارگذاری فایل‌های JSON
+    async function loadPricingFiles() {
+        try {
+            const pickupResponse = await fetch('./pickup.json');
+            const agentResponse = await fetch('./agent.json');
+
+            if (!pickupResponse.ok || !agentResponse.ok) {
+                throw new Error('فایل‌های قیمت یافت نشدند');
+            }
+
+            pickupPricesArray = await pickupResponse.json();
+            agentPricesArray = await agentResponse.json();
+
+            // برای سازگاری با کدهای قدیمی، نگه‌داشتن اولین مورد به‌عنوان مقدار پیش‌فرض
+            pickupPrices = pickupPricesArray[0] || {};
+            agentPrices = agentPricesArray[0] || {};
+
+            // ساخت فهرست شهرها از agent.json و پر کردن dropdownها به‌صورت داینامیک
+            const originSelect = document.getElementById('origin');
+            const destinationSelect = document.getElementById('destination');
+
+
+            // استخراج نام شهرها از کلیدهای شیء (trim) و حذف مقدار خالی
+            const citySet = new Set();
+            for (let key of Object.keys(agentPrices)) {
+                const name = key.trim();
+                if (name) citySet.add(name);
+            }
+
+            // اگر کلید '' موجود است در هر یک از اشیاء (شهر مبدا پیش‌فرض)، اضافه کن
+            for (let obj of agentPricesArray) {
+                if (obj['']) {
+                    const src = obj[''].trim();
+                    if (src) citySet.add(src);
+                }
+            }
+
+            // مرتب‌سازی فارسی
+            const cities = Array.from(citySet).sort((a, b) => a.localeCompare(b, 'fa'));
+
+            // ساخت لیست نهایی شهرها (برای populate) و مپ slug->name
+            citiesList = cities.map(name => {
+                const slug = slugifyPersian(name);
+                cityMap[slug] = name;
+                return { slug, name };
+            });
+
+            // populate all existing origin/destination selects
+            document.querySelectorAll('.origin-select, .destination-select').forEach(s => populateSelectOptions(s));
+
+            // اگر شهر مبدا پیش‌فرض در اولین شیء مشخص است، آن را انتخاب کن (در همه‌ی origin-selectها)
+            if (agentPrices['']) {
+                const source = agentPrices[''].trim();
+                const sourceSlug = slugifyPersian(source);
+                if (sourceSlug) {
+                    document.querySelectorAll('.origin-select').forEach(s => {
+                        if (s.querySelector(`option[value="${sourceSlug}"]`)) s.value = sourceSlug;
+                    });
+                }
+            }
+
+            console.log('فایل‌های قیمت با موفقیت بارگذاری شدند');
+        } catch (error) {
+            console.error('خطا در بارگذاری فایل‌های قیمت:', error);
+            pickupPrices = {};
+            agentPrices = {};
+        }
+    }
+
+    // populate options for a select element (origin or destination)
+    function populateSelectOptions(selectEl) {
+        if (!selectEl) return;
+        // remove previous options except placeholder
+        selectEl.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+        for (let item of citiesList) {
+            const o = document.createElement('option');
+            o.value = item.slug;
+            o.textContent = item.name;
+            selectEl.appendChild(o);
+        }
+    }
+
+    function updateShipmentCount() {
+        const rows = document.querySelectorAll('#shipments-container .shipment-form');
+        document.getElementById('shipment-count').textContent = rows.length;
+        // enable/disable remove buttons
+        const removeBtns = document.querySelectorAll('.remove-shipment');
+        removeBtns.forEach(b => b.removeAttribute('disabled'));
+        if (rows.length <= 1) removeBtns.forEach(b => b.setAttribute('disabled', ''));
+        // enable/disable add button when hitting limit
+        const addBtn = document.getElementById('add-shipment');
+        if (addBtn) {
+            if (rows.length >= 10) addBtn.setAttribute('disabled', ''); else addBtn.removeAttribute('disabled');
+        }
+        // update titles
+        rows.forEach((r, idx) => {
+            const titleEl = r.querySelector('.shipment-title');
+            if (titleEl) titleEl.textContent = `مرسوله ${idx + 1}`;
+        });
+    }
+
+    function createShipmentRow() {
+        const tpl = document.getElementById('shipment-template');
+        const clone = tpl.content.firstElementChild.cloneNode(true);
+
+        // populate selects inside clone
+        const originSel = clone.querySelector('.origin-select');
+        const destSel = clone.querySelector('.destination-select');
+        populateSelectOptions(originSel);
+        populateSelectOptions(destSel);
+
+        // set default origin if available in agentPrices
+        if (agentPrices[''] && originSel) {
+            const srcSlug = slugifyPersian(agentPrices[''].trim());
+            if (srcSlug && originSel.querySelector(`option[value="${srcSlug}"]`)) originSel.value = srcSlug;
+        }
+
+        // remove handler
+        const removeBtn = clone.querySelector('.remove-shipment');
+        removeBtn.addEventListener('click', () => {
+            const rows = document.querySelectorAll('#shipments-container .shipment-form');
+            if (rows.length <= 1) return; // keep at least one
+            clone.remove();
+            updateShipmentCount();
+        });
+
+        document.getElementById('shipments-container').appendChild(clone);
+        // focus the first select of the new row
+        const last = document.querySelector('#shipments-container .shipment-form:last-child');
+        if (last) {
+            const s = last.querySelector('.origin-select');
+            if (s) s.focus();
+            last.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        updateShipmentCount();
+        return clone;
+    }
+
+    // initialize shipments UI
+    function initShipmentsUI() {
+        // populate selects in case loadPricingFiles already ran
+        document.querySelectorAll('.origin-select, .destination-select').forEach(s => populateSelectOptions(s));
+
+        const addBtn = document.getElementById('add-shipment');
+        if (addBtn) addBtn.addEventListener('click', () => {
+            const count = document.querySelectorAll('#shipments-container .shipment-form').length;
+            if (count >= 10) return; // limit 10
+            createShipmentRow();
+        });
+
+        // attach remove handler for initial row's disabled remove button
+        document.querySelectorAll('.remove-shipment').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const row = e.currentTarget.closest('.shipment-form');
+                const rows = document.querySelectorAll('#shipments-container .shipment-form');
+                if (rows.length <= 1) return; // keep at least one
+                row.remove();
+                updateShipmentCount();
+            });
+        });
+
+        updateShipmentCount();
+    }
+
+    // بارگذاری هنگام لود صفحه
+    window.addEventListener('DOMContentLoaded', () => {
+        loadPricingFiles().then(() => initShipmentsUI());
+    });
+
+    // گرفتن قیمت بر اساس نوع تحویل
+    function getPriceData(origin, destination, deliveryType) {
+        const pricesArray = deliveryType === 'door' ? pickupPricesArray : agentPricesArray;
+
+        const originFarsi = cityMap[origin];
+        const destinationFarsi = cityMap[destination];
+
+        if (!originFarsi || !destinationFarsi) return null;
+
+        // پیدا کردن شیء مربوط به مبدا انتخاب‌شده (هر شیء یک مبدا است که کلید '' نام آن را نگهداری می‌کند)
+        const priceObj = pricesArray.find(obj => obj[''] && obj[''].trim() === originFarsi);
+        if (!priceObj) return null;
+
+        // یافتن کلیدی که بعد از trim برابر نام مقصد باشد (چون کلیدها در JSON ممکن است فضای اضافه داشته باشند)
+        let rawValue;
+        for (let k of Object.keys(priceObj)) {
+            if (k.trim() === destinationFarsi) {
+                rawValue = priceObj[k];
+                break;
+            }
+        }
+
+        if (!rawValue) return null;
+
+        // پارز کردن مقدار: حذف اسپیس و کاما، تبدیل به عدد
+        const num = parseInt(String(rawValue).trim().replace(/,/g, ''), 10);
+        return Number.isNaN(num) ? null : num;
+    }
+
+    // مدیریت ارسال فرم برای چند مرسوله
+    document.getElementById('price-form').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const perKgRate = 50000;
+        const rows = Array.from(document.querySelectorAll('#shipments-container .shipment-form'));
+        let grandTotal = 0;
+        const details = [];
+
+        // clear per-row totals
+        rows.forEach(r => { const el = r.querySelector('.row-total'); if (el) el.textContent = ''; });
+
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const origin = row.querySelector('.origin-select').value;
+            const destination = row.querySelector('.destination-select').value;
+            const weight = parseFloat(row.querySelector('.weight-input').value) || 0;
+            const quantity = parseInt(row.querySelector('.quantity-input').value || '1', 10) || 1;
+            const delivery = row.querySelector('.delivery-select').value;
+
+            if (!origin || !destination || !delivery) {
+                alert('لطفا تمام فیلدهای مرسوله شماره ' + (i + 1) + ' را کامل کنید');
+                return;
+            }
+
+            const basePrice = getPriceData(origin, destination, delivery);
+            if (basePrice === null) {
+                details.push({ ok: false, text: `مرسوله ${i + 1}: قیمت برای این مسیر (${cityMap[origin]} → ${cityMap[destination]}) یافت نشد.` });
+                const el = row.querySelector('.row-total'); if (el) el.textContent = 'قیمت یافت نشد';
+                continue;
+            }
+
+            const extraKg = Math.max(0, weight - 3);
+            const extraChargePerPackage = Math.round(extraKg * perKgRate);
+            const perPackagePrice = basePrice + extraChargePerPackage;
+            const rowTotal = perPackagePrice * Math.max(1, quantity);
+            grandTotal += rowTotal;
+
+            // show per-row total
+            const el = row.querySelector('.row-total'); if (el) el.textContent = `جمع این مرسوله: ${Math.round(rowTotal).toLocaleString('fa-IR')} ریال`;
+
+            details.push({ ok: true, text: `مرسوله ${i + 1}: مسیر ${cityMap[origin]} → ${cityMap[destination]} — وزن: ${weight.toLocaleString('fa-IR')} کیلوگرم — هزینه وزن اضافی هر بسته: ${extraChargePerPackage.toLocaleString('fa-IR')} ریال — قیمت هر بسته: ${Math.round(perPackagePrice).toLocaleString('fa-IR')} ریال — تعداد: ${quantity} — جمع: ${Math.round(rowTotal).toLocaleString('fa-IR')} ریال` });
+        }
+
+        const detailsEl = document.getElementById('details');
+        detailsEl.innerHTML = '';
+        for (let d of details) {
+            const p = document.createElement('p');
+            p.className = d.ok ? 'mb-1' : 'mb-1 text-red-300';
+            p.textContent = d.text;
+            detailsEl.appendChild(p);
+        }
+
+        document.getElementById('price-result').textContent = `${Math.round(grandTotal).toLocaleString('fa-IR')} ریال`;
+        document.getElementById('result-placeholder').classList.add('hidden');
+        document.getElementById('result-content').classList.remove('hidden');
+    });
+</script>
+
+</body>
+</html>
+
+
+
+
